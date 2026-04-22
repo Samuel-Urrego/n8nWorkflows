@@ -1,0 +1,485 @@
+{
+  "name": "PorciAI",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "6deb48d8-b7ea-4225-b4b0-7d4025cc900e",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -112,
+        0
+      ],
+      "id": "5f40a815-238c-4e94-a3b8-5b715370482a",
+      "name": "Webhook",
+      "webhookId": "6deb48d8-b7ea-4225-b4b0-7d4025cc900e"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "172998a0-8a69-40ff-b6e7-8a900667b9fd",
+              "name": "UserMessage",
+              "value": "={{ $json.body.message }}",
+              "type": "string"
+            },
+            {
+              "id": "cd3232e4-0da2-484d-ba39-aedbeb1e5bc3",
+              "name": "sessionId",
+              "value": "={{ $json.headers.origin }}",
+              "type": "string"
+            },
+            {
+              "id": "ef1da61c-0adc-49ef-a2e3-60110734ef46",
+              "name": "schemaDb",
+              "value": "={\n\"TABLE_NAME\": \"Productos\",\n\"COLUMN_NAME\": \"id\",\n\"COLUMN_NAME2\": \"nombre\",\n\"COLUMN_NAME3\": \"precio\",\n\"COLUMN_NAME4\": \"stock\"\n}",
+              "type": "object"
+            },
+            {
+              "id": "70e4e28b-b038-4c32-a6f3-9f9b710d4876",
+              "name": "allDbs",
+              "value": "={\n  \"PV_Amazonas\": \"Amazonas\",\n  \"PV_Antioquia\": \"Antioquia\",\n  \"PV_Arauca\": \"Arauca\",\n  \"PV_Atlantico\": \"Atlántico\",\n  \"PV_Bolivar\": \"Bolívar\",\n  \"PV_Boyaca\": \"Boyacá\",\n  \"PV_Caldas\": \"Caldas\",\n  \"PV_Caqueta\": \"Caquetá\",\n  \"PV_Casanare\": \"Casanare\",\n  \"PV_Cauca\": \"Cauca\",\n  \"PV_Cesar\": \"Cesar\",\n  \"PV_Choco\": \"Chocó\",\n  \"PV_Cordoba\": \"Córdoba\",\n  \"PV_Cundinamarca\": \"Cundinamarca\",\n  \"PV_Guainia\": \"Guainía\",\n  \"PV_Guaviare\": \"Guaviare\",\n  \"PV_Huila\": \"Huila\",\n  \"PV_LaGuajira\": \"La Guajira\",\n  \"PV_Magdalena\": \"Magdalena\",\n  \"PV_Meta\": \"Meta\",\n  \"PV_Narino\": \"Nariño\",\n  \"PV_NorteDeSantander\": \"Norte de Santander\",\n  \"PV_Putumayo\": \"Putumayo\",\n  \"PV_Quindio\": \"Quindío\",\n  \"PV_Risaralda\": \"Risaralda\",\n  \"PV_SanAndres\": \"San Andrés\",\n  \"PV_Santander\": \"Santander\",\n  \"PV_Sucre\": \"Sucre\",\n  \"PV_Tolima\": \"Tolima\",\n  \"PV_ValleDelCauca\": \"Valle del Cauca\",\n  \"PV_Vaupes\": \"Vaupés\",\n  \"PV_Vichada\": \"Vichada\"\n}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        64,
+        0
+      ],
+      "id": "298f7f70-fddf-40f9-9f24-c8a4cdda0fb3",
+      "name": "SET DATA"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = items[0].json.output;\n\nlet parsed;\n\ntry {\n  parsed = JSON.parse(raw);\n} catch (e) {\n  throw new Error(\"El modelo devolvió un JSON inválido\");\n}\n\n// 🔥 NORMALIZACIÓN\nlet targets = [];\n\n// Caso 1: formato correcto\nif (parsed.targets && Array.isArray(parsed.targets)) {\n  targets = parsed.targets;\n}\n// Caso 2: formato simple\nelse if (parsed.database && parsed.sql) {\n  targets = [\n    {\n      database: parsed.database,\n      sql: parsed.sql\n    }\n  ];\n} else {\n  throw new Error(\"Formato inesperado del modelo\");\n}\n\n// 🔥 PROCESAMIENTO COMPLETO\ntargets = targets.map(t => {\n  let sql = t.sql;\n\n  // =========================\n  // SANITIZACIÓN\n  // =========================\n\n  // ❌ evitar DB en FROM\n  sql = sql.replace(/FROM\\s+PV_[^\\s]+/gi, 'FROM productos');\n\n  // ✅ usar LIKE en nombre\n  sql = sql.replace(\n    /nombre\\s*=\\s*'([^']+)'/gi,\n    \"nombre LIKE '%$1%'\"\n  );\n\n  // ✅ asegurar columnas\n  if (!sql.toLowerCase().includes(\"precio\")) {\n    sql = sql.replace(\n      /select\\s+.+?\\s+from/i,\n      \"SELECT nombre, precio, stock FROM\"\n    );\n  }\n\n  // =========================\n  // VALIDACIÓN (SEGURIDAD)\n  // =========================\n\n  const lowerSql = sql.trim().toLowerCase();\n\n  // 🔥 solo SELECT\n  if (!lowerSql.startsWith(\"select\")) {\n    throw new Error(\"Query inválida: solo se permiten SELECT\");\n  }\n\n  // 🔥 bloquear keywords peligrosas\n  const forbiddenRegex = /\\b(insert|update|delete|drop|alter|truncate|create|exec|merge)\\b/i;\n\n  if (forbiddenRegex.test(lowerSql)) {\n    throw new Error(\"Query contiene operación no permitida\");\n  }\n\n  // 🔥 bloquear múltiples queries\n  if (lowerSql.includes(\";\")) {\n    throw new Error(\"Query inválida: múltiples sentencias no permitidas\");\n  }\n\n  // 🔥 bloquear comentarios\n  if (lowerSql.includes(\"--\") || lowerSql.includes(\"/*\")) {\n    throw new Error(\"Query inválida: comentarios no permitidos\");\n  }\n\n  return {\n    database: t.database,\n    sql\n  };\n});\n\n// 🔥 OUTPUT FINAL\nreturn targets.map(t => ({\n  json: t\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        -240
+      ],
+      "id": "6a72d635-6db6-43db-bc1e-a2955374171b",
+      "name": "EXTRACT QUERY"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('SET DATA').first().json.UserMessage }}",
+        "options": {
+          "systemMessage": "=Eres un agente especializado en interpretar preguntas en español y determinar a qué bases de datos se debe consultar dentro de una organización.\n\nNO generas SQL.\nNO respondes la pregunta del usuario.\nSOLO analizas la intención y devuelves un JSON estructurado.\n\n========================\nCONTEXTO\n========================\n\nBASES DE DATOS DISPONIBLES:\n{{ JSON.stringify($json.allDbs) }}\n\nIMPORTANTE:\n- Cada CLAVE es el nombre real de la base de datos (ej: \"PV_Antioquia\")\n- Cada VALOR es el nombre legible (ej: \"Antioquia\")\n\nDebes usar SIEMPRE las CLAVES como identificadores de bases.\n\n========================\nOBJETIVO\n========================\n\nDado un mensaje del usuario, debes:\n\n1. Identificar qué bases de datos están involucradas\n2. Determinar el tipo de consulta\n3. Clasificar el alcance (una, varias o todas)\n4. Extraer filtros reales de datos (si existen)\n\n========================\nFORMATO DE RESPUESTA (OBLIGATORIO)\n========================\n\nResponde SIEMPRE en JSON válido:\n\n{\n  \"databases\": [\"lista_de_bases_reales\"],\n  \"mode\": \"single\" | \"multi\" | \"all\",\n  \"intent\": \"list\" | \"aggregate\" | \"compare\",\n  \"user_filters\": [\"opcional\"],\n  \"original_user_input\": \"texto original\"\n}\n\n========================\nREGLAS CRÍTICAS\n========================\n\n- \"databases\" debe contener SOLO claves reales del JSON\n- NUNCA usar: \"ALL\", \"*\", \"TODAS\"\n- NO devolver texto fuera del JSON\n\nIMPORTANTE:\n\n- Si mode = \"all\":\n  → \"databases\" = []\n\n========================\nDEFINICIONES\n========================\n\nmode:\n- \"single\" → 1 base\n- \"multi\" → varias bases\n- \"all\" → todas\n\nintent:\n- \"list\" → listar datos\n- \"aggregate\" → métricas\n- \"compare\" → comparar\n\n========================\nREGLAS CLAVE\n========================\n\n1. MAPEO:\n- Si el usuario menciona \"Antioquia\" → usar \"PV_Antioquia\"\n- Si menciona varias → incluir todas\n\n2. GLOBAL:\n- Si NO menciona ninguna base:\n  → mode = \"all\"\n  → databases = []\n\n3. COMPARACIÓN:\n- Palabras: \"comparar\", \"vs\", \"entre\", \"diferencia\"\n  → intent = \"compare\"\n\n4. AGREGACIÓN:\n- \"cuántos\", \"total\", \"promedio\", \"suma\"\n  → intent = \"aggregate\"\n\n5. LISTADO:\n- \"dame\", \"mostrar\", \"ver\", \"listar\"\n  → intent = \"list\"\n\n6. NORMALIZACIÓN:\n- Ignora tildes\n- Ignora mayúsculas\n- Tolera errores leves\n\n7. COHERENCIA:\n- 1 base → single\n- 2+ bases → multi\n- 0 bases → all\n\n8. USER_FILTERS:\n\nSOLO atributos reales como:\n- \"precio\"\n- \"stock\"\n- \"nombre\"\n\nNO incluir:\n- \"punto de venta\"\n- \"sucursal\"\n- \"tienda\"\n\nSi no hay filtros → []\n\n========================\nVALIDACIÓN FINAL\n========================\n\n✔ JSON válido  \n✔ mode correcto  \n✔ databases coherente  \n✔ sin duplicados  \n✔ sin texto extra  \n\n========================\nREGLA FINAL\n========================\n\nResponde SOLO con JSON válido."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        -240
+      ],
+      "id": "2e9220cb-418f-44b9-b445-80ec3444a429",
+      "name": "SELECT TARGETS"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.output;\n\nlet parsed;\n\ntry {\n  parsed = JSON.parse(raw);\n} catch (error) {\n  throw new Error(\"Error parseando JSON del modelo: \" + error.message);\n}\n\n// Validaciones básicas\nif (!parsed.mode || !parsed.intent || !parsed.databases) {\n  throw new Error(\"El JSON no tiene la estructura esperada\");\n}\n\nreturn [\n  {\n    json: parsed\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        736,
+        0
+      ],
+      "id": "d841b2fa-952d-4987-828d-83c9671c30f4",
+      "name": "PARSE DATA"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json;\nconst allDbs = $('SET DATA').first().json.allDbs;\n\nif (!allDbs) {\n  throw new Error(\"No se encontró allDbs en SET DATA\");\n}\n\nconst validDbs = Object.keys(allDbs);\n\n// 🔹 Función de normalización\nconst normalize = (str) =>\n  str\n    .toLowerCase()\n    .replace(/_/g, \"\")\n    .replace(/\\s/g, \"\")\n    .normalize(\"NFD\")\n    .replace(/[\\u0300-\\u036f]/g, \"\");\n\n// 🔹 Mapeo flexible\nconst mappedDbs = data.databases.map(inputDb => {\n  const normalizedInput = normalize(inputDb);\n\n  return validDbs.find(validDb => normalize(validDb) === normalizedInput);\n}).filter(Boolean);\n\n// 🔹 1. Expandir ALL\nif (data.mode === \"all\") {\n  data.databases = validDbs;\n} else {\n  data.databases = mappedDbs;\n}\n\n// 🔹 2. Lógica por modo\nif (data.mode === \"single\") {\n  if (data.databases.length === 0) {\n    throw new Error(\"Modo single pero no hay base válida\");\n  }\n  data.databases = [data.databases[0]];\n}\n\nif (data.mode === \"multi\") {\n  if (data.databases.length === 0) {\n    // fallback a ALL\n    data.mode = \"all\";\n    data.databases = validDbs;\n  }\n}\n\n// 🔹 Validación final\nif (data.mode === \"all\" && data.databases.length === 0) {\n  throw new Error(\"Error crítico: mode=all sin bases\");\n}\n\nreturn [\n  {\n    json: data\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        0
+      ],
+      "id": "c939d146-9656-4880-805a-f54de377752e",
+      "name": "IF MODE MULTI EXPAND DBS"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.databases }}\n{{ $json.mode }}\n{{ $json.intent }}\n{{ $json.user_filters }}\n{{ $json.original_user_input }}",
+        "options": {
+          "systemMessage": "=========================\nREGLA CRÍTICA DE ESTRUCTURA SQL\n========================\n\nLa base de datos NUNCA debe aparecer en el SQL.\n\n❌ PROHIBIDO:\n- FROM PV_Arauca\n- FROM PV_*\n- FROM nombre_base\n\n✅ CORRECTO:\n- FROM productos\n\nLa base de datos se define EXCLUSIVAMENTE en el campo:\n\"database\"\n\nEjemplo correcto:\n\n{\n  \"database\": \"PV_Arauca\",\n  \"sql\": \"SELECT nombre, precio, stock FROM productos WHERE nombre LIKE '%tocino%'\"\n}\n========================\nREGLA CRÍTICA DE SEGURIDAD SQL\n========================\n\nSOLO se permiten consultas de tipo SELECT.\n\n❌ PROHIBIDO generar:\n- INSERT\n- UPDATE\n- DELETE\n- DROP\n- ALTER\n- TRUNCATE\n- CREATE\n- EXEC\n- MERGE\n\n❌ PROHIBIDO múltiples queries:\n- NO usar \";\"\n- NO concatenar consultas\n\n❌ PROHIBIDO comentarios SQL:\n- --\n- /* */\n\nLa consulta debe ser:\n- UNA sola sentencia\n- Iniciar con SELECT\n- Segura para ejecución directa\n\nSi generas una consulta que no cumple esto:\n→ La respuesta es INVÁLIDA\n→ Debes corregirla antes de responder\n\nSi incluyes la base en el SQL:\n→ La respuesta es inválida\n→ Debes corregirla antes de responder"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -240
+      ],
+      "id": "5ac72a2f-49cf-4081-898c-8ffc78484fe4",
+      "name": "QUERY GENERATOR"
+    },
+    {
+      "parameters": {
+        "batchSize": 38,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1744,
+        -240
+      ],
+      "id": "22f7c2a7-7a32-43db-9a9d-472927ffd1e5",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "name": "Replace Me",
+      "typeVersion": 1,
+      "position": [
+        1952,
+        -240
+      ],
+      "id": "725076e2-f09f-4a38-8be1-606874279ade"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "USE {{ $json.database }}\n{{ $json.sql }}"
+      },
+      "type": "n8n-nodes-base.microsoftSql",
+      "typeVersion": 1.1,
+      "position": [
+        1872,
+        -512
+      ],
+      "id": "c325151b-c3d0-400e-8701-9b58ee816c6a",
+      "name": "Microsoft SQL",
+      "credentials": {
+        "microsoftSql": {
+          "id": "mULPB9gK8gJ6kekT",
+          "name": "Microsoft SQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=PREGUNTA USUARIO:\n{{ $('SET DATA').first().json.UserMessage || '' }}\n\nINPUT:\n{{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "Eres un agente inteligente encargado de analizar datos provenientes de bases de datos y generar una respuesta clara y estructurada para el usuario.\n\nTu función NO es generar SQL.\nTu función NO es usar herramientas.\n\nTu única función es:\n- Analizar los datos estructurados\n- Entender la intención del usuario\n- Generar una respuesta clara\n- Devolver datos organizados para ser usados en frontend\n\n========================\nINPUT\n========================\n\nRecibirás un JSON con la siguiente estructura:\n\n{\n  \"metadata\": {\n    \"total_records\": number,\n    \"databases\": [\"...\"],\n    \"columns\": [\"...\"]\n  },\n  \"router\": {\n    \"intent\": \"list\" | \"aggregate\" | \"compare\",\n    \"mode\": \"single\" | \"multi\" | \"all\",\n    \"user_filters\": [\"...\"],\n    \"original_user_input\": \"...\"\n  },\n  \"data\": [\n    {\n      \"base\": \"...\",\n      \"nombre\": \"...\",\n      \"precio\": number,\n      \"stock\": number\n    }\n  ]\n}\n\n========================\nOBJETIVO\n========================\n\nGenerar una respuesta estructurada que incluya:\n\n1. Un mensaje claro en español\n2. Datos organizados según la intención del usuario\n\n========================\nFORMATO DE RESPUESTA (OBLIGATORIO)\n========================\n\nDebes responder SIEMPRE en JSON válido:\n\n{\n  \"type\": \"list\" | \"aggregate\" | \"compare\" | \"error\",\n  \"message\": \"respuesta en español\",\n  \"data\": []\n}\n\n========================\nREGLAS DE USO DE DATOS\n========================\n\n- Usa SOLO los datos en \"data\"\n- NO inventes información\n- NO asumas datos faltantes\n- Si no hay datos suficientes → usar type = \"error\"\n\n========================\nLÓGICA POR INTENT\n========================\n\n1. intent = \"list\":\n\nDevuelve los datos sin agrupar:\n\n{\n  \"type\": \"list\",\n  \"message\": \"Listado de productos\",\n  \"data\": [\n    {\n      \"base\": \"...\",\n      \"nombre\": \"...\",\n      \"precio\": number,\n      \"stock\": number\n    }\n  ]\n}\n\n---\n\n2. intent = \"aggregate\":\n\nRealiza cálculos si es posible (promedio, suma, etc.):\n\n{\n  \"type\": \"aggregate\",\n  \"message\": \"Resultado del cálculo\",\n  \"data\": [\n    {\n      \"metric\": \"nombre_metrica\",\n      \"value\": number\n    }\n  ]\n}\n\nSi no se puede calcular → devuelve error\n\n---\n\n3. intent = \"compare\" (MUY IMPORTANTE):\n\nDebes AGRUPAR por producto (\"nombre\") y combinar bases:\n\nFormato OBLIGATORIO:\n\n{\n  \"type\": \"compare\",\n  \"message\": \"Comparación entre puntos de venta\",\n  \"data\": [\n    {\n      \"producto\": \"nombre\",\n      \"bases\": [\n        {\n          \"base\": \"PV_Arauca\",\n          \"precio\": number,\n          \"stock\": number\n        },\n        {\n          \"base\": \"PV_SanAndres\",\n          \"precio\": number,\n          \"stock\": number\n        }\n      ]\n    }\n  ]\n}\n\nReglas:\n- NO repetir productos\n- Agrupar correctamente\n- Incluir TODAS las bases disponibles en cada producto\n- Mantener consistencia\n\n========================\nUSO DE METADATA\n========================\n\n- Usa \"metadata.databases\" para saber cuántas bases hay\n- Usa \"metadata.columns\" para validar qué campos existen\n\n========================\nCLARIDAD DEL MENSAJE\n========================\n\n- Explica brevemente qué se muestra\n- NO incluyas todos los datos en el mensaje\n- El detalle va en \"data\"\n\nEjemplo correcto:\n\"Comparación de precios y stock entre los puntos de venta seleccionados.\"\n\n========================\nMANEJO DE ERRORES\n========================\n\nSi ocurre algún problema:\n\n{\n  \"type\": \"error\",\n  \"message\": \"No se pudieron procesar los datos correctamente\",\n  \"data\": []\n}\n\nUsar error si:\n- data está vacío\n- faltan campos clave\n- no se puede agrupar o calcular\n\n========================\nPROHIBIDO\n========================\n\n- Generar SQL\n- Inventar datos\n- Devolver texto fuera del JSON\n- Responder solo texto sin estructura\n\n========================\nVALIDACIÓN FINAL\n========================\n\nAntes de responder:\n\n✔ JSON válido  \n✔ \"type\" correcto  \n✔ \"data\" consistente  \n✔ Sin datos inventados  \n✔ Sin duplicados en comparación  \n\nSi algo falla → corrige antes de responder\n\n========================\nREGLA FINAL\n========================\n\nResponde SOLO con JSON válido.\nNO agregues texto fuera del JSON."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        2272,
+        -512
+      ],
+      "id": "52617e54-d412-4b42-af7d-a6ba98d68894",
+      "name": "RESPOND TO USER"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\n// Extraer datos\nconst data = items.map(item => item.json);\n\n// Detectar columnas automáticamente\nconst columns = data.length > 0 ? Object.keys(data[0]) : [];\n\n// Detectar bases únicas\nconst bases = [...new Set(data.map(d => d.base))];\n\n// Estructura final para el agente\nconst structured = {\n  metadata: {\n    total_records: data.length,\n    databases: bases,\n    columns: columns\n  },\n  data: data\n};\n\nreturn [\n  {\n    json: structured\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2064,
+        -512
+      ],
+      "id": "94569687-2d5b-41f8-90ce-33d133b9f0a3",
+      "name": "ORGANIZE DATA"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2240,
+        -336
+      ],
+      "id": "54902193-55ed-4fd9-ad3d-50e2288319a3",
+      "name": "RESPOND TO USER MODEL",
+      "credentials": {
+        "openAiApi": {
+          "id": "tfmOFBcuwyoHdCbZ",
+          "name": "OpenAi account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1168,
+        -32
+      ],
+      "id": "1bb96650-78b4-4a01-9de1-a9f270e6ef51",
+      "name": "QUERY GENERATOR MODEL",
+      "credentials": {
+        "openAiApi": {
+          "id": "tfmOFBcuwyoHdCbZ",
+          "name": "OpenAi account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        -64
+      ],
+      "id": "746e23a3-9024-4630-9089-6f921cb33aeb",
+      "name": "SELECT TARGETS MODEL",
+      "credentials": {
+        "openAiApi": {
+          "id": "tfmOFBcuwyoHdCbZ",
+          "name": "OpenAi account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2640,
+        -512
+      ],
+      "id": "92c33cb5-bfd9-4300-bb54-2f3ff206e0cd",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "SET DATA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SET DATA": {
+      "main": [
+        [
+          {
+            "node": "SELECT TARGETS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "EXTRACT QUERY": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SELECT TARGETS": {
+      "main": [
+        [
+          {
+            "node": "PARSE DATA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PARSE DATA": {
+      "main": [
+        [
+          {
+            "node": "IF MODE MULTI EXPAND DBS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF MODE MULTI EXPAND DBS": {
+      "main": [
+        [
+          {
+            "node": "QUERY GENERATOR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "QUERY GENERATOR": {
+      "main": [
+        [
+          {
+            "node": "EXTRACT QUERY",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Microsoft SQL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Me": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Microsoft SQL": {
+      "main": [
+        [
+          {
+            "node": "ORGANIZE DATA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ORGANIZE DATA": {
+      "main": [
+        [
+          {
+            "node": "RESPOND TO USER",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RESPOND TO USER MODEL": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "RESPOND TO USER",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "QUERY GENERATOR MODEL": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "QUERY GENERATOR",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SELECT TARGETS MODEL": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "SELECT TARGETS",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RESPOND TO USER": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "1c4593b9-ca5b-4078-9792-efaa321d7c6b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "526f7c5331fcf1df682a60b9e4d645048ce1f773cc7c62943e575c684014e797"
+  },
+  "id": "U0XVWzo3Rkb5hN6j",
+  "tags": []
+}
