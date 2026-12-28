@@ -14,9 +14,9 @@
 
 </div>
 
-[![PorciAI workflow overview video](docs/media/n8nworkflows-overview.png)](docs/media/n8nworkflows-overview.mp4)
+![](https://github.com/user-attachments/assets/03e9c789-4d17-4624-8f29-e014e881fa76)
 
-> Click the poster to play the 18-second overview (`docs/media/n8nworkflows-overview.mp4`).
+*13-second overview · [repo-hosted MP4 backup](docs/media/n8nworkflows-overview.mp4) · [poster](docs/media/n8nworkflows-overview.png) · [rendering recipe](docs/media/src/) · attachment hosted in [issue #1](https://github.com/Samuel-Urrego/n8nWorkflows/issues/1)*
 
 ## What this repository is
 

@@ -2,141 +2,66 @@
   "repo": "n8nWorkflows",
   "accent": "#F472B6",
   "accent2": "#FBBF24",
-  "poster_time": 12.45,
-  "durations": {
-    "title": 3.2,
-    "cards": 4.4,
-    "pipeline": 5.4,
-    "stack": 3.0,
-    "cta": 2.4
-  },
+  "bg": ["#100A14", "#1A1024"],
+  "durations": {"title": 2.7, "pipeline": 5.0, "highlights": 3.5, "cta": 2.25},
+  "poster_time": 7.0,
+  "brand": {"type": "monogram", "text": "n8n", "sub": "WORKFLOW", "size": 92},
+  "pipeline_tag": "pipeline",
   "scenes": {
     "title": {
       "kicker": "OVERVIEW  ·  N8NWORKFLOWS",
-      "lines": [
-        {
-          "text": "PorciAI",
-          "size": 118
-        },
-        {
-          "text": "n8nWorkflows · DBIntegrations/MultipleDBs.json",
-          "size": 30,
-          "accent": true
-        }
-      ],
-      "tagline": "One n8n workflow that turns a Spanish product question into per-department SQL queries across 32 SQL Server databases, then answers in natural language.",
-      "footer": "n8n  ·  Webhook  ·  3 × gpt-4.1-mini agents  ·  Microsoft SQL node  ·  JavaScript Code nodes"
-    },
-    "cards": {
-      "kicker": "WHAT THE WORKFLOW DOES",
-      "heading": "Route a question, query 32 databases, answer once",
-      "items": [
-        {
-          "title": "Classify the question",
-          "body": "A Webhook receives { message }. A gpt-4.1-mini agent picks target databases from 32 PV_* keys and returns mode single / multi / all plus intent."
-        },
-        {
-          "title": "Generate guarded SQL",
-          "body": "A second agent writes one SELECT per target; Code nodes normalize department names, force FROM productos and reject comments, semicolons or write keywords."
-        },
-        {
-          "title": "Loop, shape, respond",
-          "body": "Microsoft SQL runs USE [database] plus the query per target; rows are reshaped into {metadata, data} and a third agent writes the final Spanish answer."
-        }
-      ],
-      "footer": "16 nodes  ·  16 edges  ·  active = true in the export  ·  no API keys or passwords in the JSON"
+      "lines": [{"text": "PorciAI", "size": 112}, {"text": "n8nWorkflows · MultipleDBs.json", "size": 30, "accent": true}],
+      "tagline": "One n8n workflow that answers Spanish product questions across 32 SQL Server databases using three gpt-4.1-mini agents and guarded SQL.",
+      "tag_size": 24,
+      "tag_w": 720,
+      "footer": "n8n  ·  Webhook  ·  3 × gpt-4.1-mini  ·  Microsoft SQL node  ·  Code (JS)",
+      "slug": "github.com/Samuel-Urrego/n8nWorkflows",
+      "brand_cx": 1012,
+      "brand_cy": 336
     },
     "pipeline": {
       "kicker": "WORKFLOW GRAPH",
       "heading": "From webhook to answer in five hops",
       "nodes": [
-        {
-          "title": "Webhook",
-          "sub": "POST · body.message"
-        },
-        {
-          "title": "SELECT TARGETS",
-          "sub": "agent picks databases"
-        },
-        {
-          "title": "QUERY GENERATOR",
-          "sub": "SELECT per target"
-        },
-        {
-          "title": "Microsoft SQL",
-          "sub": "loop · 1 DB per item"
-        },
-        {
-          "title": "Respond",
-          "sub": "text via webhook"
-        }
+        {"title": "Webhook", "sub": "POST · body.message"},
+        {"title": "SELECT TARGETS", "sub": "agent picks databases"},
+        {"title": "QUERY GENERATOR", "sub": "SELECT per target"},
+        {"title": "Microsoft SQL", "sub": "loop · 1 DB per item"},
+        {"title": "Respond", "sub": "text via webhook"}
       ],
       "captions": [
-        {
-          "text": "Webhook takes a POST; SET DATA copies body.message and holds allDbs, a map of 32 product databases named PV_<Department>."
-        },
-        {
-          "text": "SELECT TARGETS (gpt-4.1-mini) returns databases, mode and intent as JSON; code nodes validate and expand the list for single, multi or all."
-        },
-        {
-          "text": "QUERY GENERATOR (gpt-4.1-mini) emits { database, sql } targets; EXTRACT QUERY keeps one SELECT per target and blocks write statements."
-        },
-        {
-          "text": "Loop Over Items (batch 38) sends each target to Microsoft SQL: USE the target database, then run the generated query on productos."
-        },
-        {
-          "text": "ORGANIZE DATA reshapes rows, RESPOND TO USER (gpt-4.1-mini) writes the answer, and Respond to Webhook returns it as plain text."
-        }
+        {"text": "Webhook takes a POST; SET DATA copies body.message and holds allDbs, a map of 32 product databases named PV_<Department>."},
+        {"text": "SELECT TARGETS (gpt-4.1-mini) returns databases, mode and intent as JSON; code nodes validate and expand the list."},
+        {"text": "QUERY GENERATOR (gpt-4.1-mini) emits { database, sql } targets; EXTRACT QUERY keeps one SELECT per target."},
+        {"text": "Loop Over Items (batch 38) sends each target to Microsoft SQL: USE the target database, then run the query on productos."},
+        {"text": "ORGANIZE DATA reshapes rows, RESPOND TO USER (gpt-4.1-mini) writes the answer, and Respond to Webhook returns it as plain text."}
       ],
       "footer": "3 agents, 3 gpt-4.1-mini model nodes: SELECT TARGETS · QUERY GENERATOR · RESPOND TO USER"
     },
-    "stack": {
-      "kicker": "STACK & SETUP",
-      "heading": "Import one JSON file into n8n",
-      "chips": [
-        "n8n",
-        "Webhook",
-        "LangChain Agent nodes",
-        "OpenAI gpt-4.1-mini ×3",
-        "Microsoft SQL node",
-        "Code nodes (JS)",
-        "SET DATA",
-        "Split In Batches",
-        "Respond to Webhook",
-        "SQL Server"
+    "highlights": {
+      "kicker": "HIGHLIGHTS & TOOLS",
+      "heading": "Route a question, query 32 databases, answer once",
+      "items": [
+        {"title": "32 department databases", "body": "SET DATA holds allDbs: PV_Amazonas … PV_Vichada (Colombian departments) plus an example schemaDb."},
+        {"title": "Three gpt-4.1-mini agents", "body": "One picks target DBs and mode, one writes SELECT-only SQL, one writes the Spanish answer."},
+        {"title": "Guarded SQL code nodes", "body": "Normalize names, force FROM productos, reject write keywords, comments and semicolons."}
       ],
       "terminal_title": "terminal — import and call",
       "lines": [
-        {
-          "text": "n8n import:workflow --input=...",
-          "kind": "cmd"
-        },
-        {
-          "text": "<- DBIntegrations/MultipleDBs.json",
-          "kind": "comment"
-        },
-        {
-          "text": "curl -X POST <n8n>/webhook/<path>",
-          "kind": "cmd"
-        },
-        {
-          "text": "  -d '{\"message\":\"precio del tocino\"}'",
-          "kind": "out"
-        }
+        {"text": "n8n import:workflow --input=...", "kind": "cmd"},
+        {"text": "curl -X POST <n8n>/webhook/<path>", "kind": "cmd"},
+        {"text": "  -d '{\"message\":\"precio del tocino\"}'", "kind": "out"}
       ],
-      "footer": "Bind credentials after import: Microsoft SQL + OpenAI  ·  edit allDbs in SET DATA for your own databases"
+      "chips_label": "STACK",
+      "chips": ["Webhook", "LangChain Agent", "gpt-4.1-mini ×3", "Microsoft SQL", "Respond to Webhook"],
+      "footer": "16 nodes · 16 edges · active in export · no API keys or passwords in the JSON"
     },
     "cta": {
       "kicker": "N8N WORKFLOW  ·  SINGLE JSON EXPORT",
       "heading": "Ask 32 databases in Spanish.",
       "sub": "github.com/Samuel-Urrego/n8nWorkflows",
       "button": "Read the README",
-      "facts": [
-        "16 nodes · 32 DBs",
-        "PorciAI",
-        "gpt-4.1-mini ×3"
-      ]
+      "facts": ["16 nodes · 32 DBs", "PorciAI", "gpt-4.1-mini ×3"]
     }
-  },
-  "cta_footer": "PorciAI workflow overview  ·  rendered from docs/media/src/spec.json"
+  }
 }
